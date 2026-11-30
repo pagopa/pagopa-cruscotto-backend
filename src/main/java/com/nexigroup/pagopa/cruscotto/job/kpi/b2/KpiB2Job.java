@@ -11,7 +11,6 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
@@ -142,13 +141,13 @@ public class KpiB2Job extends QuartzJobBean {
     }
 
     private List<KpiB2DetailResultDTO> aggregateKpiB2DetailResult(InstanceDTO instanceDTO,
-            InstanceModuleDTO instanceModuleDTO,
-            double averageTimeLimit,
-            double eligibilityThreshold,
-            double tolerance,
-            AtomicReference<KpiB2ResultDTO> kpiB2ResultRef,
-            List<PagoPaRecordedTimeoutDTO> filteredPeriodRecords,
-            AtomicReference<OutcomeStatus> kpiB2ResultFinalOutcome) {
+                                                                  InstanceModuleDTO instanceModuleDTO,
+                                                                  double averageTimeLimit,
+                                                                  double eligibilityThreshold,
+                                                                  double tolerance,
+                                                                  AtomicReference<KpiB2ResultDTO> kpiB2ResultRef,
+                                                                  List<PagoPaRecordedTimeoutDTO> filteredPeriodRecords,
+                                                                  AtomicReference<OutcomeStatus> kpiB2ResultFinalOutcome, KpiConfigurationDTO kpiConfigurationDTO) {
         List<KpiB2DetailResultDTO> detailResults = new ArrayList<>();
         LocalDate analysisStart = instanceDTO.getAnalysisPeriodStartDate();
         LocalDate analysisEnd = instanceDTO.getAnalysisPeriodEndDate();
@@ -220,6 +219,10 @@ public class KpiB2Job extends QuartzJobBean {
             if (sumMonthOverTimeLimit > (eligibilityThreshold + tolerance)) {
                 outcomeStatus = OutcomeStatus.KO;
             }
+            if (kpiConfigurationDTO.getEvaluationType().compareTo(EvaluationType.MESE) == 0 &&
+                outcomeStatus.equals(OutcomeStatus.KO)) {
+                kpiB2ResultFinalOutcome.set(OutcomeStatus.KO);
+            }
 
             detailResult.setOutcome(outcomeStatus);
             detailResults.add(detailResult);
@@ -244,7 +247,8 @@ public class KpiB2Job extends QuartzJobBean {
         if (sumTotalOverTimeLimit > (eligibilityThreshold + tolerance)) {
             totalOutcomeStatus = OutcomeStatus.KO;
         }
-        if (totalOutcomeStatus.compareTo(OutcomeStatus.KO) == 0) {
+        if (kpiConfigurationDTO.getEvaluationType().compareTo(EvaluationType.TOTALE) == 0 &&
+            totalOutcomeStatus.compareTo(OutcomeStatus.KO) == 0) {
             kpiB2ResultFinalOutcome.set(OutcomeStatus.KO);
         }
         totalDetailResult.setOutcome(totalOutcomeStatus);
@@ -388,16 +392,15 @@ public class KpiB2Job extends QuartzJobBean {
                         kpiB2ResultDTO.getTolerance(),
                         kpiB2ResultRef,
                         filteredPeriodRecords,
-                        kpiB2ResultFinalOutcome);
+                        kpiB2ResultFinalOutcome,
+                        kpiConfigurationDTO
+                    );
 
                 for (KpiB2DetailResultDTO detailResult : detailResults) {
                     AtomicReference<KpiB2DetailResultDTO> kpiB2DetailResultRef = new AtomicReference<>(kpiB2DetailResultService.save(detailResult));
 
                     if (detailResult.getEvaluationType() == EvaluationType.MESE) {
 
-                        if (detailResult.getOutcome().equals(OutcomeStatus.KO)){
-                            kpiB2ResultFinalOutcome.set(OutcomeStatus.KO);
-                        }
                         // --- Aggregation: KpiB2AnalyticData ---
                         List<KpiB2AnalyticDataDTO> analyticDataList = aggregateKpiB2AnalyticData(
                             instanceDTO,
